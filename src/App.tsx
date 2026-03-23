@@ -1,103 +1,57 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
-import {
-  ConfigProvider,
-  AdaptivityProvider,
-  AppRoot,
-  SplitLayout,
-  SplitCol,
-  Epic,
-  Tabbar,
-  TabbarItem,
-  View,
-  ScreenSpinner,
-} from '@vkontakte/vkui';
-import '@vkontakte/vkui/dist/vkui.css';
-import { Icon28HomeOutline, Icon28UserOutline } from '@vkontakte/icons';
+import { useState, useEffect } from 'react';
 import bridge from '@vkontakte/vk-bridge';
-import { HomePanel } from './panels/Home';
-import { ProfilePanel } from './panels/Profile';
-import { useNavigation } from './hooks/useNavigation';
-import { useAppStore } from './store/app';
-import type { ColorSchemeType } from '@vkontakte/vkui';
+import { ConfigProvider, AppRoot, SplitLayout, SplitCol, View, Panel, PanelHeader, Button, Div, Text, Input } from '@vkontakte/vkui';
+import '@vkontakte/vkui/dist/vkui.css';
 
-// Второстепенные панели грузятся лениво
-const DetailPanel = lazy(() =>
-  import('./panels/Detail').then((m) => ({ default: m.DetailPanel })),
-);
+function calc(a: string, b: string): number {
+  return (a.charCodeAt(0) + b.charCodeAt(0)) % 101;
+}
 
-type ActiveStory = 'home' | 'profile';
+function App() {
+  const [view, setView] = useState<'home' | 'result'>('home');
+  const [name1, setName1] = useState('');
+  const [name2, setName2] = useState('');
+  const [percent, setPercent] = useState(0);
+  const [msg, setMsg] = useState('');
+  const [scheme, setScheme] = useState<'light'|'dark'>('light');
 
-export function App() {
-  const [activeStory, setActiveStory] = useState<ActiveStory>('home');
-
-  const homeNav = useNavigation('home-main');
-  const profileNav = useNavigation('profile-main');
-
-  const colorScheme = useAppStore((state) => state.colorScheme);
-  const setColorScheme = useAppStore((state) => state.setColorScheme);
-
-  // Централизованная подписка на Bridge события
   useEffect(() => {
-    bridge.subscribe(({ detail }) => {
-      if (detail.type === 'VKWebAppUpdateConfig') {
-        const { appearance } = detail.data as { appearance?: ColorSchemeType };
-        if (appearance) setColorScheme(appearance);
-      }
-    });
-  }, [setColorScheme]);
+    bridge.send('VKWebAppInit');
+    bridge.subscribe((e) => { if (e.detail.type === 'VKWebAppUpdateConfig') setScheme(e.detail.data?.scheme === 'space_gray' ? 'dark' : 'light'); });
+  }, []);
+
+  const check = () => {
+    const p = calc(name1 || 'a', name2 || 'b');
+    setPercent(p);
+    if (p > 80) setMsg('Идеальная пара! 💕');
+    else if (p > 60) setMsg('Хорошая совместимость! 💗');
+    else if (p > 40) setMsg('Нормально 🙂');
+    else setMsg('Сложно 😅');
+    setView('result');
+  };
 
   return (
-    <ConfigProvider colorScheme={colorScheme}>
-      <AdaptivityProvider>
-        <AppRoot>
-          <SplitLayout>
-            <SplitCol autoSpaced>
-              <Epic
-                activeStory={activeStory}
-                tabbar={
-                  <Tabbar>
-                    <TabbarItem
-                      selected={activeStory === 'home'}
-                      onClick={() => setActiveStory('home')}
-                      label="Главная"
-                    >
-                      <Icon28HomeOutline />
-                    </TabbarItem>
-                    <TabbarItem
-                      selected={activeStory === 'profile'}
-                      onClick={() => setActiveStory('profile')}
-                      label="Профиль"
-                    >
-                      <Icon28UserOutline />
-                    </TabbarItem>
-                  </Tabbar>
-                }
-              >
-                <View
-                  id="home"
-                  history={homeNav.history}
-                  activePanel={homeNav.activePanel}
-                  onSwipeBack={homeNav.back}
-                >
-                  <HomePanel id="home-main" onNavigate={homeNav.navigate} />
-                  <Suspense fallback={<ScreenSpinner />}>
-                    <DetailPanel id="home-detail" onBack={homeNav.back} />
-                  </Suspense>
-                </View>
-
-                <View
-                  id="profile"
-                  history={profileNav.history}
-                  activePanel={profileNav.activePanel}
-                  onSwipeBack={profileNav.back}
-                >
-                  <ProfilePanel id="profile-main" />
-                </View>
-              </Epic>
-            </SplitCol>
-          </SplitLayout>
-        </AppRoot>
-      </AdaptivityProvider>
+    <ConfigProvider colorScheme={scheme}>
+      <AppRoot><SplitLayout><SplitCol><View activePanel={view}>
+        <Panel id="home"><PanelHeader>Совместимость</PanelHeader>
+          <Div style={{ padding: '20px' }}>
+            <Text style={{ fontSize: '64px', display: 'block', textAlign: 'center', marginBottom: '20px' }}>💘</Text>
+            <Text style={{ fontSize: '20px', fontWeight: 'bold', textAlign: 'center', marginBottom: '24px' }}>Совместимость по именам</Text>
+            <Input placeholder="Твоё имя" value={name1} onChange={(e) => setName1(e.target.value)} style={{ marginBottom: '12px' }} />
+            <Input placeholder="Имя второго человека" value={name2} onChange={(e) => setName2(e.target.value)} style={{ marginBottom: '24px' }} />
+            <Button size="l" onClick={check} stretched>Проверить</Button>
+          </Div>
+        </Panel>
+        <Panel id="result"><PanelHeader>Результат</PanelHeader>
+          <Div style={{ textAlign: 'center', padding: '60px 20px' }}>
+            <Text style={{ fontSize: '64px', marginBottom: '16px' }}>{percent > 50 ? '💕' : '💔'}</Text>
+            <Text style={{ fontSize: '48px', fontWeight: 'bold', marginBottom: '8px', color: '#5181B8' }}>{percent}%</Text>
+            <Text style={{ fontSize: '20px', marginBottom: '24px' }}>{msg}</Text>
+            <Button size="l" onClick={() => setView('home')}>Ещё раз</Button>
+          </Div>
+        </Panel>
+      </View></SplitCol></SplitLayout></AppRoot>
     </ConfigProvider>
   );
 }
+export default App;
